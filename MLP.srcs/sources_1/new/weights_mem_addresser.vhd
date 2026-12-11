@@ -37,7 +37,7 @@ weights_mem : entity xil_defaultlib.weights_mem
     PORT MAP (
         clka => clk,
         ena => en,
-        wea => STD_LOGIC'('0'),
+        wea => "0",
         addra => weights_address(15 downto 0),
         dina => "00000000",
         douta => dout

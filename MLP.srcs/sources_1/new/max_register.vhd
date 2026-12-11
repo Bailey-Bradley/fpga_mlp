@@ -49,7 +49,7 @@ begin
     begin
         if rising_edge(clk) then
             if en = '1' then
-                if signed(input_val) > max_value then
+                if input_idx = "0000" or signed(input_val) > max_value then
                     max_value <= signed(input_val);
                     max_idx <= input_idx;
                 end if;

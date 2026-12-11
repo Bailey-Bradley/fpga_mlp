@@ -50,13 +50,13 @@ architecture Behavioral of neuronupdater is
     signal output_reg : STD_LOGIC_VECTOR(31 DOWNTO 0) := (others => '0');
 begin
     process(clk)
-        variable temp_out : signed(39 DOWNTO 0); -- multiplying the 32 bit input neuron by the weight forces a 40 bit output so
+        variable temp_out : signed(25 DOWNTO 0);
     begin
         if rising_edge(clk) then   
             done_reg <= '0'; -- set high for only one clock cycle     
             if en = '1' and ready = '1' then
-                temp_out := signed(input_neuron) * signed(weight);
-                output_reg <= STD_LOGIC_VECTOR(signed(current) + temp_out(31 DOWNTO 0));
+                temp_out := signed(input_neuron(17 DOWNTO 0)) * signed(weight);
+                output_reg <= STD_LOGIC_VECTOR(signed(current) + resize(temp_out, 32));
                 done_reg <= '1';         
             end if;     
         end if;

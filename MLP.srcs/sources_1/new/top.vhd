@@ -20,12 +20,21 @@ entity top is
         sw0: in std_logic;
         sw1: in std_logic;
         sw2: in std_logic;
-        sw3: in std_logic
+        sw3: in std_logic;
+        sw4: in std_logic;
+        sw5: in std_logic;
+        sw6: in std_logic;
+        sw7: in std_logic;
+        
+        led: out std_logic_vector(7 DOWNTO 0)
     );
 end top;
 
 architecture Behavioral of top is
     signal state_reg: std_logic_vector(1 downto 0) := "00";
+    
+    signal go_reg : STD_LOGIC;
+    signal go_reg_prev : STD_LOGIC;
     
     signal weights_mem_addresser_en: std_logic;
     signal counter_en: std_logic;
@@ -72,6 +81,10 @@ architecture Behavioral of top is
     signal neuron_updater_done : std_logic;
     signal max_reg_index_out : std_logic_vector(3 downto 0);
     signal counter10_inc : std_logic;
+    
+    signal b1_dout : STD_LOGIC_VECTOR(31 DOWNTO 0);
+    signal b2_dout : STD_LOGIC_VECTOR(31 DOWNTO 0);
+    signal bias_init : STD_LOGIC;
 begin
 
 counter10 : entity work.counter
@@ -126,7 +139,11 @@ port map (
     sw0 => sw0,
     sw1 => sw1,
     sw2 => sw2,
-    sw3 => sw3
+    sw3 => sw3,
+    sw4 => sw4,
+    sw5 => sw5,
+    sw6 => sw6,
+    sw7 => sw7
 );
 
 weights_mem_addresser : entity work.weights_mem_addresser
@@ -154,11 +171,27 @@ port map (
     done => neuron_updater_done
 );
 
+b1 : entity xil_defaultlib.b1
+port map (
+    clka => clk,
+    ena => '1',
+    addra => neuron_dst_index(5 DOWNTO 0),
+    douta => b1_dout
+);
+
+b2 : entity xil_defaultlib.b2
+port map (
+    clka => clk,
+    ena => output_layer_ram_en,
+    addra => neuron_dst_index(3 DOWNTO 0),
+    douta => b2_dout
+);
+
 hidden_layer_ram : entity xil_defaultlib.hidden_layer_ram
 port map (
     clka => clk,
     ena => hidden_layer_ram_en,
-    wea => hidden_layer_ram_wea,
+    wea(0) => hidden_layer_ram_wea,
     addra => hidden_layer_ram_addr,
     dina => new_neuron_value,
     douta => hidden_layer_ram_dout
@@ -168,7 +201,7 @@ output_layer_ram : entity xil_defaultlib.output_layer_ram
 port map (
     clka => clk,
     ena => output_layer_ram_en,
-    wea => output_layer_ram_wea,
+    wea(0) => output_layer_ram_wea,
     addra => output_layer_ram_addr,
     dina => new_neuron_value,
     douta => output_layer_ram_dout
@@ -196,9 +229,11 @@ port map (
 process(clk) begin
     
     if rising_edge(clk) then
+        go_reg <= go;
+        go_reg_prev <= go_reg;
         case state_reg is
             when "00" =>
-                if go = '1' then
+                if go_reg_prev = '1' and go_reg = '0' then
                     state_reg <= "01";
                 end if;
             when "01" =>
@@ -219,6 +254,8 @@ process(clk) begin
     end if;
     
 end process;
+
+    bias_init <= '1' when neuron_src_index = "0000000000" else '0';
 
     weights_mem_addresser_en <= '1' when state_reg = "01" or state_reg = "10" else '0';
     
@@ -251,7 +288,12 @@ end process;
     
     input_neuron_value <= (0 => image_data, others => '0') when state_reg = "01" else relu_out when state_reg = "10" else (others => '0');
     
-    current_neuron_value <= hidden_layer_ram_dout when state_reg = "01" else output_layer_ram_dout when state_reg = "10" else (others => '0');
+    current_neuron_value <= 
+    b1_dout when state_reg = "01" and bias_init = '1' else
+    hidden_layer_ram_dout when state_reg = "01" else 
+    b2_dout when state_reg = "10" and bias_init = '1' else
+    output_layer_ram_dout when state_reg = "10" else 
+    (others => '0');
     
     output_layer_ram_en <= '1' when state_reg = "10" or state_reg = "11" else '0';
     
@@ -259,11 +301,14 @@ end process;
     
     counter10_inc <= '0' when state_reg = "00" else neuron_updater_done when state_reg = "01" or state_reg = "10" else clock_splitter_out when state_reg = "11" else '0';
     
-    max_register_en <= '1' when state_reg = "11" else '0';
+    max_register_en <= '1' when state_reg = "11" and clock_splitter_out = '1' else '0';
     
     hidden_layer_ram_wea <= neuron_updater_done when state_reg = "01" else '0';
     
     output_layer_ram_wea <= neuron_updater_done when state_reg = "10" else '0';
     
     clock_splitter_en <= '1' when state_reg = "11" else '0';
+    
+    led(3 DOWNTO 0) <= max_reg_index_out;
+    led(7 DOWNTO 4) <= (others => '0');
 end Behavioral;
